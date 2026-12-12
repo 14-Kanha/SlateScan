@@ -360,16 +360,32 @@ class MainViewModel(val imageRepository: ImageRepository, logger: Logger): ViewM
                 } else {
                     if (addedId != null) {
                         when (phaseAtCapture) {
-                            DuplexPhase.FRONT -> updateDuplexState {
-                                it.copy(frontPageIds = it.frontPageIds + addedId)
+                            DuplexPhase.FRONT -> {
+                                updateDuplexState {
+                                    it.copy(frontPageIds = it.frontPageIds + addedId)
+                                }
+                                afterPages
                             }
-                            DuplexPhase.BACK -> updateDuplexState {
-                                it.copy(backPageIds = it.backPageIds + addedId)
+                            DuplexPhase.BACK -> {
+                                val currentDuplex = _duplexState.value
+                                val backIndex = currentDuplex.backPageIds.size
+                                val frontId = currentDuplex.frontPageIds.getOrNull(backIndex)
+                                if (frontId != null) {
+                                    val frontIdx = afterPages.indexOfFirst { it.id == frontId }
+                                    if (frontIdx >= 0) {
+                                        imageRepository.movePage(addedId, frontIdx + 1)
+                                    }
+                                }
+                                updateDuplexState {
+                                    it.copy(backPageIds = it.backPageIds + addedId)
+                                }
+                                imageRepository.pages()
                             }
-                            DuplexPhase.OFF -> Unit
+                            DuplexPhase.OFF -> afterPages
                         }
+                    } else {
+                        afterPages
                     }
-                    afterPages
                 }
             }
             _pages.value = pages
@@ -514,23 +530,6 @@ class MainViewModel(val imageRepository: ImageRepository, logger: Logger): ViewM
         viewModelScope.launch {
             yield()
             pendingCaptureJob?.join()
-            val state = _duplexState.value
-            if (state.phase == DuplexPhase.BACK && state.frontPageIds.isNotEmpty() && state.backPageIds.isNotEmpty()) {
-                val pages = withContext(Dispatchers.IO) {
-                    val allPages = imageRepository.pages()
-                    val firstFrontId = state.frontPageIds.firstOrNull()
-                    val startIndex = allPages.indexOfFirst { it.id == firstFrontId }.coerceAtLeast(0)
-                    val existingIds = allPages.map { it.id }.toSet()
-                    val validFronts = state.frontPageIds.filter { it in existingIds }
-                    val validBacks = state.backPageIds.filter { it in existingIds }
-                    val interleaved = interleaveDuplexIds(validFronts, validBacks)
-                    interleaved.forEachIndexed { offset, id ->
-                        imageRepository.movePage(id, startIndex + offset)
-                    }
-                    imageRepository.pages()
-                }
-                _pages.value = pages
-            }
             updateDuplexState { DuplexState() }
             onComplete()
         }

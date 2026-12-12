@@ -61,8 +61,8 @@ android {
         // https://ai.google.dev/edge/litert/android/index
         minSdk = 26
         targetSdk = 37
-        versionCode = 102 // increment by 3 because of ABI-specific APKs
-        versionName = "2.5.0"
+        versionCode = 105
+        versionName = "2.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -103,11 +103,10 @@ android {
     val isBuildingBundle = gradle.startParameter.taskNames.any { it.lowercase().contains("bundle") }
     splits {
         abi {
-            // Disable split ABIs when building appBundle: https://issuetracker.google.com/issues/402800800
-            isEnable = !isBuildingBundle
+            isEnable = false
             reset()
             include(*abiCodes.keys.toTypedArray())
-            isUniversalApk = false
+            isUniversalApk = true
         }
     }
 
@@ -136,7 +135,11 @@ androidComponents {
             val abi = output.filters
                 .find { it.filterType == FilterConfiguration.FilterType.ABI }
                 ?.identifier
-            output.outputFileName = "SlateScan-${output.versionName.get()}-${abi}.apk"
+            output.outputFileName = if (abi != null) {
+                "SlateScan-${output.versionName.get()}-${abi}.apk"
+            } else {
+                "SlateScan-${output.versionName.get()}.apk"
+            }
         }
     }
 }

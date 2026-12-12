@@ -50,8 +50,10 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -74,7 +76,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -139,6 +145,31 @@ fun ExportScreenWrapper(
     }
 
     val requestCloseScan = rememberConfirmedNewScan(exportActions.hasUnexportedChanges, onCloseScan)
+    val scope = rememberCoroutineScope()
+    var showReexportConfirmDialog by remember { mutableStateOf(false) }
+
+    if (showReexportConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showReexportConfirmDialog = false },
+            title = { Text(stringResource(R.string.confirm_reexport_title)) },
+            text = { Text(stringResource(R.string.confirm_reexport_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showReexportConfirmDialog = false
+                        exportActions.save()
+                    }
+                ) {
+                    Text(stringResource(R.string.export_again))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReexportConfirmDialog = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            }
+        )
+    }
 
     ExportScreen(
         onFilenameChange = onFilenameChange,
@@ -152,10 +183,18 @@ fun ExportScreenWrapper(
         },
         onSave = {
             if (!uiState.isSaving) {
-                exportActions.save()
+                scope.launch {
+                    val alreadyExported = uiState.savedBundle != null || !exportActions.hasUnexportedChanges()
+                    if (alreadyExported) {
+                        showReexportConfirmDialog = true
+                    } else {
+                        exportActions.save()
+                    }
+                }
             }
         },
         onOpen = exportActions.open,
+        onShowInStorage = exportActions.showInStorage,
         onCloseScan = { if (!uiState.isSaving) requestCloseScan() },
         onPreviewPdf = onPreviewPdf,
     )
@@ -171,6 +210,7 @@ fun ExportScreen(
     onShare: () -> Unit,
     onSave: () -> Unit,
     onOpen: (SavedItem) -> Unit,
+    onShowInStorage: (SavedBundle) -> Unit = {},
     onCloseScan: () -> Unit,
     onPreviewPdf: (File, String) -> Unit = { _, _ -> },
 ) {
@@ -229,7 +269,7 @@ fun ExportScreen(
                 modifier = containerModifier.fillMaxSize().padding(vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                PdfInfosAndResultBar(uiState, currentDocument, onOpen, onThumbnailClick, onPreviewPdf)
+                PdfInfosAndResultBar(uiState, currentDocument, onOpen, onShowInStorage, onThumbnailClick, onPreviewPdf)
                 Spacer(Modifier.weight(1f)) // push buttons down
                 MainActions(onFilenameChange, uiState, onShare, onSave, onCloseScan)
             }
@@ -243,7 +283,7 @@ fun ExportScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    PdfInfosAndResultBar(uiState, currentDocument, onOpen, onThumbnailClick, onPreviewPdf)
+                    PdfInfosAndResultBar(uiState, currentDocument, onOpen, onShowInStorage, onThumbnailClick, onPreviewPdf)
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     MainActions(onFilenameChange, uiState, onShare, onSave, onCloseScan)
@@ -259,6 +299,7 @@ private fun PdfInfosAndResultBar(
     uiState: ExportUiState,
     currentDocument: DocumentUiModel,
     onOpen: (SavedItem) -> Unit,
+    onShowInStorage: (SavedBundle) -> Unit,
     onThumbnailClick: () -> Unit,
     onPreviewPdf: (File, String) -> Unit,
 ) {
@@ -275,7 +316,7 @@ private fun PdfInfosAndResultBar(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-            SaveStatusBar(uiState, onOpen)
+            SaveStatusBar(uiState, onOpen, onShowInStorage)
         }
 
         uiState.error?.let {
@@ -396,6 +437,7 @@ private fun PdfInfos(
 private fun SaveStatusBar(
     uiState: ExportUiState,
     onOpen: (SavedItem) -> Unit,
+    onShowInStorage: (SavedBundle) -> Unit,
 ) {
     when {
         uiState.isSaving -> {
@@ -407,7 +449,7 @@ private fun SaveStatusBar(
             }
         }
         uiState.savedBundle != null -> {
-            SaveInfoBar(uiState.savedBundle, onOpen)
+            SaveInfoBar(uiState.savedBundle, onOpen, onShowInStorage)
         }
     }
 }
@@ -550,6 +592,7 @@ fun ExportButton(
 private fun SaveInfoBar(
     savedBundle: SavedBundle,
     onOpen: (SavedItem) -> Unit,
+    onShowInStorage: (SavedBundle) -> Unit,
 ) {
     val dirName = savedBundle.saveDir?.name ?: stringResource(R.string.download_dirname)
     val items = savedBundle.items
@@ -588,11 +631,16 @@ private fun SaveInfoBar(
                 )
             }
 
-            if (nbFiles == 1) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+            ) {
+                SecondaryPillButton(
+                    onClick = { onShowInStorage(savedBundle) },
+                    text = stringResource(R.string.show_in_storage),
+                    icon = Icons.Default.FolderOpen,
+                )
+                if (nbFiles == 1) {
                     MainActionButton(
                         onClick = { onOpen(items[0]) },
                         text = stringResource(R.string.open),

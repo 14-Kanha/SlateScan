@@ -261,7 +261,6 @@
     <string name="search_hint">Search folders and documents…</string>
     <string name="tab_home">Home</string>
     <string name="tab_pdf_viewer">PDF Viewer</string>
-    <string name="tab_word_viewer">Word Viewer</string>
     <string name="filter_all_docs">All docs</string>
     <string name="filter_recent">Recent</string>
     <string name="filter_favourites">Favourite</string>
@@ -276,4 +275,8 @@
     <string name="rescanning_page">Rescanning page %1$d</string>
     <string name="ocr_toggle">OCR</string>
     <string name="ocr_enable_title">Enable OCR text recognition</string>
+    <string name="show_in_storage">Show in storage</string>
+    <string name="confirm_reexport_title">Already exported</string>
+    <string name="confirm_reexport_message">This document has already been exported. Do you want to export it again?</string>
+    <string name="export_again">Export again</string>
 </resources>

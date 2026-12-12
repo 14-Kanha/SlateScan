@@ -71,6 +71,22 @@ class CameraViewModel(appContainer: AppContainer): ViewModel() {
     private val _flashMode = MutableStateFlow(FlashMode.AUTO)
     val flashMode: StateFlow<FlashMode> = _flashMode.asStateFlow()
 
+    private val _showGrid = MutableStateFlow(false)
+    val showGrid: StateFlow<Boolean> = _showGrid.asStateFlow()
+
+    private val _isAutoCaptureEnabled = MutableStateFlow(false)
+    val isAutoCaptureEnabled: StateFlow<Boolean> = _isAutoCaptureEnabled.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val savedFlash = settingsRepository.flashMode.first()
+            _flashMode.value = savedFlash
+            _isTorchEnabled.value = (savedFlash == FlashMode.TORCH)
+            _isAutoCaptureEnabled.value = settingsRepository.isAutoCaptureEnabled.first()
+            _showGrid.value = settingsRepository.showGrid.first()
+        }
+    }
+
     fun cycleFlashMode() {
         val next = when (_flashMode.value) {
             FlashMode.AUTO -> FlashMode.ON
@@ -80,10 +96,18 @@ class CameraViewModel(appContainer: AppContainer): ViewModel() {
         }
         _flashMode.value = next
         _isTorchEnabled.value = (next == FlashMode.TORCH)
+        viewModelScope.launch {
+            settingsRepository.setFlashMode(next)
+        }
     }
 
-    private val _isAutoCaptureEnabled = MutableStateFlow(false)
-    val isAutoCaptureEnabled: StateFlow<Boolean> = _isAutoCaptureEnabled.asStateFlow()
+    fun toggleShowGrid() {
+        val next = !_showGrid.value
+        _showGrid.value = next
+        viewModelScope.launch {
+            settingsRepository.setShowGrid(next)
+        }
+    }
 
     private val _isLastCaptureBlurry = MutableStateFlow(false)
     val isLastCaptureBlurry: StateFlow<Boolean> = _isLastCaptureBlurry.asStateFlow()
@@ -95,6 +119,9 @@ class CameraViewModel(appContainer: AppContainer): ViewModel() {
     fun setAutoCaptureEnabled(enabled: Boolean) {
         _isAutoCaptureEnabled.value = enabled
         resetLiveAnalysis()
+        viewModelScope.launch {
+            settingsRepository.setAutoCaptureEnabled(enabled)
+        }
     }
 
     private val _volumeKeyEvent = MutableSharedFlow<Unit>(extraBufferCapacity = 1)

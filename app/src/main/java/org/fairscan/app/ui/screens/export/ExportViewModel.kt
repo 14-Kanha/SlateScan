@@ -489,6 +489,7 @@ data class ExportActions(
     val share: () -> Unit,
     val save: () -> Unit,
     val open: (SavedItem) -> Unit,
+    val showInStorage: (SavedBundle) -> Unit = {},
     val cancelPreparationJob: () -> Unit,
     val hasUnexportedChanges: suspend () -> Boolean,
 )

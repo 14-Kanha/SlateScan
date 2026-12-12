@@ -16,6 +16,7 @@ package org.fairscan.app.ui.screens.camera
 
 import android.content.res.Configuration
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.camera.core.CameraState
 import androidx.camera.core.ImageProxy
 import androidx.camera.view.PreviewView
@@ -176,9 +177,18 @@ fun CameraScreen(
     val isTorchEnabled by cameraViewModel.isTorchEnabled.collectAsStateWithLifecycle()
     val flashMode by cameraViewModel.flashMode.collectAsStateWithLifecycle()
     val isAutoCaptureEnabled by cameraViewModel.isAutoCaptureEnabled.collectAsStateWithLifecycle()
+    val showGrid by cameraViewModel.showGrid.collectAsStateWithLifecycle()
     val isLastCaptureBlurry by cameraViewModel.isLastCaptureBlurry.collectAsStateWithLifecycle()
     val isCameraStable by rememberCameraStability()
     var pendingManualCapture by remember { mutableStateOf(false) }
+
+    BackHandler {
+        if (rescanPageIndex != null) {
+            viewModel.cancelRescanPage()
+        } else {
+            navigation.back()
+        }
+    }
 
     val captureController = remember { CameraCaptureController() }
     DisposableEffect(Unit) {
@@ -370,12 +380,8 @@ fun CameraScreen(
             }
             viewModel.startDuplexBackPhase()
         },
-        onDuplexArrangeDone = {
-            if (captureState is CaptureState.CapturePreview) {
-                cameraViewModel.addProcessedImage()
-            }
-            viewModel.finishDuplexAndArrange(onFinalizePressed)
-        },
+        showGrid = showGrid,
+        onToggleGrid = { cameraViewModel.toggleShowGrid() },
         thumbnailCoords = thumbnailCoords,
         navigation = navigation,
         captureController,
@@ -409,7 +415,8 @@ private fun CameraScreenScaffold(
     onAutoCaptureToggled: () -> Unit = {},
     onDuplexToggled: () -> Unit = {},
     onDuplexScanBacks: () -> Unit = {},
-    onDuplexArrangeDone: () -> Unit = {},
+    showGrid: Boolean = false,
+    onToggleGrid: () -> Unit = {},
     thumbnailCoords: MutableState<Offset>,
     navigation: Navigation,
     captureController: CameraCaptureController,
@@ -446,8 +453,6 @@ private fun CameraScreenScaffold(
         lastTapTime = currentTime
     }
 
-    var showGrid by remember { mutableStateOf(false) }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -479,7 +484,6 @@ private fun CameraScreenScaffold(
                             onPageCountClick()
                         },
                         onDuplexScanBacks = onDuplexScanBacks,
-                        onDuplexArrangeDone = onDuplexArrangeDone,
                         onRetakeBlurry = onRetakeBlurry,
                         onDismissBlurWarning = onDismissBlurWarning,
                         modifier = Modifier.fillMaxSize()
@@ -489,7 +493,7 @@ private fun CameraScreenScaffold(
                         torchState = cameraUiState.torchState,
                         showGrid = showGrid,
                         onTorchSwitched = onTorchSwitched,
-                        onToggleGrid = { showGrid = !showGrid },
+                        onToggleGrid = onToggleGrid,
                         onImportClicked = onImportClicked,
                         onOpenDocumentClicked = onOpenDocumentClicked,
                         onHistoryClicked = onHistoryClicked,
@@ -548,7 +552,7 @@ private fun CameraScreenScaffold(
                     torchState = cameraUiState.torchState,
                     showGrid = showGrid,
                     onTorchSwitched = onTorchSwitched,
-                    onToggleGrid = { showGrid = !showGrid },
+                    onToggleGrid = onToggleGrid,
                     onImportClicked = onImportClicked,
                     onOpenDocumentClicked = onOpenDocumentClicked,
                     onHistoryClicked = onHistoryClicked,
@@ -584,7 +588,6 @@ private fun CameraScreenScaffold(
                             onPageCountClick()
                         },
                         onDuplexScanBacks = onDuplexScanBacks,
-                        onDuplexArrangeDone = onDuplexArrangeDone,
                         onRetakeBlurry = onRetakeBlurry,
                         onDismissBlurWarning = onDismissBlurWarning,
                         modifier = Modifier.fillMaxSize()
@@ -795,7 +798,6 @@ private fun CameraCenterContent(
     onRequestCameraPermission: () -> Unit,
     onTapFocus: (Offset) -> Unit,
     onDuplexScanBacks: () -> Unit,
-    onDuplexArrangeDone: () -> Unit,
     onRetakeBlurry: () -> Unit,
     onDismissBlurWarning: () -> Unit,
     modifier: Modifier = Modifier,
@@ -869,9 +871,7 @@ private fun CameraCenterContent(
                     if (duplexState.phase != MainViewModel.DuplexPhase.OFF) {
                         DuplexPhaseBanner(
                             duplexState = duplexState,
-                            totalPageCount = cameraUiState.pageCount,
                             onScanBacks = onDuplexScanBacks,
-                            onArrangeDone = onDuplexArrangeDone,
                         )
                     }
 
@@ -1214,9 +1214,7 @@ private fun CapturedImage(image: ImageBitmap, thumbnailCoords: MutableState<Offs
 @Composable
 private fun DuplexPhaseBanner(
     duplexState: MainViewModel.DuplexState,
-    totalPageCount: Int,
     onScanBacks: () -> Unit,
-    onArrangeDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val currentFrontCount = duplexState.frontPageIds.size
@@ -1272,26 +1270,6 @@ private fun DuplexPhaseBanner(
                         style = MaterialTheme.typography.labelMedium,
                         color = Color(0xFFF8FAFC),
                     )
-                    if (currentBackCount > 0) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(Color(0xFFF8FAFC))
-                                .clickable(onClick = onArrangeDone)
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    R.string.duplex_arrange_done,
-                                    currentFrontCount + currentBackCount
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color(0xFF090D14),
-                            )
-                        }
-                    }
                 }
                 MainViewModel.DuplexPhase.OFF -> {}
             }

@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import org.fairscan.app.R
 import org.fairscan.app.domain.ExportQuality
+import org.fairscan.app.ui.screens.camera.FlashMode
 import org.fairscan.app.ui.theme.AppThemeMode
 import org.fairscan.imageprocessing.ColorMode
 import java.text.SimpleDateFormat
@@ -49,9 +50,25 @@ class SettingsRepository(
     private val EXPORT_QUALITY = stringPreferencesKey("export_quality")
     private val THEME_MODE = stringPreferencesKey("theme_mode")
     private val OCR_ENABLED = booleanPreferencesKey("ocr_enabled")
+    private val FLASH_MODE = stringPreferencesKey("flash_mode")
+    private val AUTO_CAPTURE_ENABLED = booleanPreferencesKey("auto_capture_enabled")
+    private val SHOW_GRID = booleanPreferencesKey("show_grid")
 
     val isOcrEnabled: Flow<Boolean> =
         dataStore.data.map { prefs -> prefs[OCR_ENABLED] ?: true }
+
+    val flashMode: Flow<FlashMode> =
+        dataStore.data.map { prefs ->
+            runCatching {
+                prefs[FLASH_MODE]?.let { FlashMode.valueOf(it) }
+            }.getOrNull() ?: FlashMode.AUTO
+        }
+
+    val isAutoCaptureEnabled: Flow<Boolean> =
+        dataStore.data.map { prefs -> prefs[AUTO_CAPTURE_ENABLED] ?: false }
+
+    val showGrid: Flow<Boolean> =
+        dataStore.data.map { prefs -> prefs[SHOW_GRID] ?: false }
 
     val themeMode: Flow<AppThemeMode> =
         dataStore.data.map { prefs ->
@@ -160,6 +177,24 @@ class SettingsRepository(
     suspend fun setOcrEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[OCR_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setFlashMode(mode: FlashMode) {
+        dataStore.edit { prefs ->
+            prefs[FLASH_MODE] = mode.name
+        }
+    }
+
+    suspend fun setAutoCaptureEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[AUTO_CAPTURE_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setShowGrid(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[SHOW_GRID] = enabled
         }
     }
 }

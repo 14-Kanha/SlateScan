@@ -15,6 +15,7 @@
 package org.fairscan.app
 
 import android.Manifest
+import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ContentResolver
@@ -26,6 +27,7 @@ import android.net.Uri
 import android.os.Build.VERSION.SDK_INT
 import android.os.Build.VERSION_CODES.Q
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.util.Log
 import android.view.KeyEvent
 import android.widget.Toast
@@ -405,6 +407,7 @@ class MainActivity : ComponentActivity() {
                                 share = { exportViewModel.onShareClicked() },
                                 save = { exportViewModel.onSaveClicked() },
                                 open = { item -> openUri(item.uri, item.format.mimeType, logger) },
+                                showInStorage = { bundle -> showInStorage(bundle, logger) },
                                 cancelPreparationJob = exportViewModel::cancelPreparationJob,
                                 hasUnexportedChanges = exportViewModel::hasUnexportedChanges,
                             ),
@@ -779,6 +782,53 @@ class MainActivity : ComponentActivity() {
             val errorMessage =
                 "Failed to open URI, scheme=${uriToOpen.scheme}, authority=${uriToOpen.authority}"
             logger.e("OpenUri", errorMessage, e)
+            showToast(getString(R.string.error_occurred))
+        }
+    }
+
+    private fun showInStorage(
+        bundle: org.fairscan.app.ui.screens.export.SavedBundle,
+        logger: FileLogger,
+    ) {
+        val saveDir = bundle.saveDir
+        if (saveDir != null) {
+            val dirDocUri = runCatching {
+                DocumentsContract.buildDocumentUriUsingTree(
+                    saveDir.uri,
+                    DocumentsContract.getTreeDocumentId(saveDir.uri)
+                )
+            }.getOrElse { saveDir.uri }
+            val dirIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(dirDocUri, DocumentsContract.Document.MIME_TYPE_DIR)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            try {
+                startActivity(dirIntent)
+                return
+            } catch (_: Exception) {
+                // Fall through to generic storage / Downloads view
+            }
+        }
+        try {
+            startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS))
+        } catch (_: ActivityNotFoundException) {
+            try {
+                val downloadsUri = Uri.parse(
+                    "content://com.android.externalstorage.documents/document/primary%3ADownload"
+                )
+                val fallbackIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(downloadsUri, DocumentsContract.Document.MIME_TYPE_DIR)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(fallbackIntent)
+            } catch (_: ActivityNotFoundException) {
+                showToast(getString(R.string.error_no_app))
+            } catch (e: Exception) {
+                logger.e("ShowInStorage", "Failed to open storage folder", e)
+                showToast(getString(R.string.error_occurred))
+            }
+        } catch (e: Exception) {
+            logger.e("ShowInStorage", "Failed to open Downloads", e)
             showToast(getString(R.string.error_occurred))
         }
     }
