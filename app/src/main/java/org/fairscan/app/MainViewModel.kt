@@ -132,15 +132,8 @@ class MainViewModel(val imageRepository: ImageRepository, logger: Logger): ViewM
     init {
         viewModelScope.launch {
             val pages = imageRepository.pages()
-
             _pages.value = pages
-
-            _navigationState.value =
-                if (pages.isEmpty()) {
-                    NavigationState.initial()
-                } else {
-                    NavigationState.initial().navigateTo(Screen.Main.ResumeScan)
-                }
+            _navigationState.value = NavigationState.initial()
         }
     }
 
@@ -236,9 +229,16 @@ class MainViewModel(val imageRepository: ImageRepository, logger: Logger): ViewM
 
     fun deleteCurrentPage(onDone: () -> Unit = {}) {
         viewModelScope.launch {
+            val deletedId = currentPage().id
             val pages = withContext(Dispatchers.IO) {
-                imageRepository.delete(currentPage().id)
+                imageRepository.delete(deletedId)
                 imageRepository.pages()
+            }
+            updateDuplexState { state ->
+                state.copy(
+                    frontPageIds = state.frontPageIds.filterNot { it == deletedId },
+                    backPageIds = state.backPageIds.filterNot { it == deletedId },
+                )
             }
 
             if (pages.isEmpty()) {
@@ -349,6 +349,12 @@ class MainViewModel(val imageRepository: ImageRepository, logger: Logger): ViewM
                     val oldPageId = beforePages[replaceIndex].id
                     imageRepository.movePage(addedId, replaceIndex)
                     imageRepository.delete(oldPageId)
+                    updateDuplexState { state ->
+                        state.copy(
+                            frontPageIds = state.frontPageIds.map { if (it == oldPageId) addedId else it },
+                            backPageIds = state.backPageIds.map { if (it == oldPageId) addedId else it },
+                        )
+                    }
                     replacedIndexResult = replaceIndex
                     imageRepository.pages()
                 } else {
@@ -486,10 +492,10 @@ class MainViewModel(val imageRepository: ImageRepository, logger: Logger): ViewM
 
     fun toggleDuplexMode() {
         val current = _duplexState.value
-        if (current.phase == DuplexPhase.OFF) {
-            updateDuplexState { DuplexState(phase = DuplexPhase.FRONT) }
-        } else {
-            updateDuplexState { DuplexState() }
+        when (current.phase) {
+            DuplexPhase.OFF -> updateDuplexState { DuplexState(phase = DuplexPhase.FRONT) }
+            DuplexPhase.FRONT -> updateDuplexState { DuplexState() }
+            DuplexPhase.BACK -> finishDuplexAndArrange {}
         }
     }
 

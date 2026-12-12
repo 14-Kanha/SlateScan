@@ -164,6 +164,8 @@ fun CameraScreen(
     onImportClicked: () -> Unit,
     onOpenDocumentClicked: () -> Unit = {},
     onHistoryClicked: () -> Unit = {},
+    isOcrEnabled: Boolean = true,
+    onOcrToggled: () -> Unit = {},
 ) {
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
     val document by viewModel.documentUiModel.collectAsStateWithLifecycle()
@@ -382,6 +384,8 @@ fun CameraScreen(
         onImportClicked = onImportClicked,
         onOpenDocumentClicked = onOpenDocumentClicked,
         onHistoryClicked = onHistoryClicked,
+        isOcrEnabled = isOcrEnabled,
+        onOcrToggled = onOcrToggled,
     )
 }
 
@@ -414,6 +418,8 @@ private fun CameraScreenScaffold(
     onImportClicked: () -> Unit,
     onOpenDocumentClicked: () -> Unit = {},
     onHistoryClicked: () -> Unit = {},
+    isOcrEnabled: Boolean = true,
+    onOcrToggled: () -> Unit = {},
 ) {
     var focusPoint by remember { mutableStateOf<Offset?>(null) }
     LaunchedEffect(focusPoint) {
@@ -487,6 +493,8 @@ private fun CameraScreenScaffold(
                         onImportClicked = onImportClicked,
                         onOpenDocumentClicked = onOpenDocumentClicked,
                         onHistoryClicked = onHistoryClicked,
+                        isOcrEnabled = isOcrEnabled,
+                        onOcrToggled = onOcrToggled,
                         modifier = Modifier.align(Alignment.TopCenter)
                     )
                 }
@@ -544,6 +552,8 @@ private fun CameraScreenScaffold(
                     onImportClicked = onImportClicked,
                     onOpenDocumentClicked = onOpenDocumentClicked,
                     onHistoryClicked = onHistoryClicked,
+                    isOcrEnabled = isOcrEnabled,
+                    onOcrToggled = onOcrToggled,
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
@@ -631,6 +641,8 @@ private fun CameraTopBar(
     onImportClicked: () -> Unit,
     onOpenDocumentClicked: () -> Unit,
     onHistoryClicked: () -> Unit,
+    isOcrEnabled: Boolean,
+    onOcrToggled: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -711,6 +723,20 @@ private fun CameraTopBar(
                 imageVector = Icons.Default.History,
                 contentDescription = stringResource(R.string.scan_history),
                 tint = Color(0xFFCBD5E1)
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(if (isOcrEnabled) Color(0xFFF8FAFC) else Color(0x33FFFFFF))
+                .clickable(onClick = onOcrToggled)
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.ocr_toggle),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isOcrEnabled) Color(0xFF090D14) else Color(0xFF94A3B8)
             )
         }
 

@@ -29,7 +29,6 @@ sealed class Screen {
         object Settings : Overlay()
         object OcrLanguages : Overlay()
         data class PdfPreview(val filePath: String, val title: String, val isReadOnly: Boolean = false) : Overlay()
-        data class WordViewer(val uriString: String, val title: String) : Overlay()
         object ScanHistory : Overlay()
     }
 }

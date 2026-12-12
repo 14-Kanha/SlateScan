@@ -96,7 +96,6 @@ import org.fairscan.app.ui.screens.settings.OcrLanguagesScreen
 import org.fairscan.app.ui.screens.settings.SettingsScreen
 import org.fairscan.app.ui.screens.settings.SettingsUiState
 import org.fairscan.app.ui.screens.settings.SettingsViewModel
-import org.fairscan.app.ui.screens.word.WordViewerScreen
 import org.fairscan.app.ui.theme.FairScanTheme
 import org.opencv.android.OpenCVLoader
 import java.io.File
@@ -174,7 +173,7 @@ class MainActivity : ComponentActivity() {
                     viewModel.syncActiveSessionToHistory(scanHistoryRepo, activeFolderId)
                 }
             }
-            LaunchedEffect(exportUiState.result, exportUiState.filename) {
+            LaunchedEffect(exportUiState.result) {
                 val pdfResult = exportUiState.result as? ExportResult.Pdf
                 if (pdfResult != null && pdfResult.file.exists() && !exportUiState.isGenerating) {
                     val thumbBytes = document.thumbnail(0)?.let { bmp ->
@@ -253,25 +252,17 @@ class MainActivity : ComponentActivity() {
                             ActivityResultContracts.OpenDocument()
                         ) { uri ->
                             if (uri != null) {
-                                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
                                 runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
                                 val docName = DocumentFile.fromSingleUri(context, uri)?.name ?: "Document"
-                                val mime = contentResolver.getType(uri) ?: ""
-                                if (mime.contains("pdf", ignoreCase = true) ||
-                                    docName.endsWith(".pdf", ignoreCase = true)
-                                ) {
-                                    val tempPdf = File(cacheDir, "opened_preview.pdf")
-                                    runCatching {
-                                        contentResolver.openInputStream(uri)?.use { input ->
-                                            tempPdf.outputStream().use { output -> input.copyTo(output) }
-                                        }
-                                        viewModel.navigateTo(Screen.Overlay.PdfPreview(tempPdf.absolutePath, docName, isReadOnly = true))
-                                    }.onFailure {
-                                        showToast(getString(R.string.pdf_viewer_error))
+                                val tempPdf = File(cacheDir, "opened_preview.pdf")
+                                runCatching {
+                                    contentResolver.openInputStream(uri)?.use { input ->
+                                        tempPdf.outputStream().use { output -> input.copyTo(output) }
                                     }
-                                } else {
-                                    viewModel.navigateTo(Screen.Overlay.WordViewer(uri.toString(), docName))
+                                    viewModel.navigateTo(Screen.Overlay.PdfPreview(tempPdf.absolutePath, docName, isReadOnly = true))
+                                }.onFailure {
+                                    showToast(getString(R.string.pdf_viewer_error))
                                 }
                             }
                         }
@@ -289,11 +280,6 @@ class MainActivity : ComponentActivity() {
                                 homeImportLauncher.launch("image/*")
                             },
                             onOpenPdfPickerClick = { homeOpenDocLauncher.launch(arrayOf("application/pdf")) },
-                            onOpenWordPickerClick = {
-                                homeOpenDocLauncher.launch(
-                                    arrayOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
-                                )
-                            },
                             onOpenDocument = { doc ->
                                 viewModel.openSavedDocument(doc, scanHistoryRepo) {
                                     viewModel.navigateTo(
@@ -340,25 +326,17 @@ class MainActivity : ComponentActivity() {
                             ActivityResultContracts.OpenDocument()
                         ) { uri ->
                             if (uri != null) {
-                                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
                                 runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
                                 val docName = DocumentFile.fromSingleUri(context, uri)?.name ?: "Document"
-                                val mime = contentResolver.getType(uri) ?: ""
-                                if (mime.contains("pdf", ignoreCase = true) ||
-                                    docName.endsWith(".pdf", ignoreCase = true)
-                                ) {
-                                    val tempPdf = File(cacheDir, "opened_preview.pdf")
-                                    runCatching {
-                                        contentResolver.openInputStream(uri)?.use { input ->
-                                            tempPdf.outputStream().use { output -> input.copyTo(output) }
-                                        }
-                                        viewModel.navigateTo(Screen.Overlay.PdfPreview(tempPdf.absolutePath, docName, isReadOnly = true))
-                                    }.onFailure {
-                                        showToast(getString(R.string.pdf_viewer_error))
+                                val tempPdf = File(cacheDir, "opened_preview.pdf")
+                                runCatching {
+                                    contentResolver.openInputStream(uri)?.use { input ->
+                                        tempPdf.outputStream().use { output -> input.copyTo(output) }
                                     }
-                                } else {
-                                    viewModel.navigateTo(Screen.Overlay.WordViewer(uri.toString(), docName))
+                                    viewModel.navigateTo(Screen.Overlay.PdfPreview(tempPdf.absolutePath, docName, isReadOnly = true))
+                                }.onFailure {
+                                    showToast(getString(R.string.pdf_viewer_error))
                                 }
                             }
                         }
@@ -376,15 +354,18 @@ class MainActivity : ComponentActivity() {
                                 pickMultiple.launch("image/*")
                             },
                             onOpenDocumentClicked = {
-                                openDocumentLauncher.launch(
-                                    arrayOf(
-                                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                                        "application/pdf"
-                                    )
-                                )
+                                openDocumentLauncher.launch(arrayOf("application/pdf"))
                             },
                             onHistoryClicked = {
                                 viewModel.navigateTo(Screen.Overlay.ScanHistory)
+                            },
+                            isOcrEnabled = settingsUiState.isOcrEnabled,
+                            onOcrToggled = {
+                                val next = !settingsUiState.isOcrEnabled
+                                settingsViewModel.setOcrEnabled(next)
+                                if (next && settingsUiState.enabledOcrLanguages.isEmpty()) {
+                                    navigation.toOcrLanguagesScreen()
+                                }
                             }
                         )
                     }
@@ -550,13 +531,6 @@ class MainActivity : ComponentActivity() {
                             onBack = navigation.back,
                         )
                     }
-                    is Screen.Overlay.WordViewer -> {
-                        WordViewerScreen(
-                            uri = targetScreen.uriString.toUri(),
-                            title = targetScreen.title,
-                            onBack = navigation.back,
-                        )
-                    }
                     is Screen.Overlay.ScanHistory -> {
                         ScanHistoryScreen(
                             repository = scanHistoryRepo,
@@ -631,6 +605,7 @@ class MainActivity : ComponentActivity() {
         SettingsScreen(
             settingsUiState,
             onThemeModeChanged = { mode -> settingsViewModel.setThemeMode(mode) },
+            onOcrEnabledChanged = { enabled -> settingsViewModel.setOcrEnabled(enabled) },
             onDefaultColorModeChanged = { mode -> settingsViewModel.setDefaultColorMode(mode) },
             onChooseDirectoryClick = {
                 try {

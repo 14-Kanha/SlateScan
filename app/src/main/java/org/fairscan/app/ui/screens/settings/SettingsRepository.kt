@@ -18,6 +18,7 @@ import android.content.Context
 import androidx.core.net.toUri
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.documentfile.provider.DocumentFile
@@ -47,6 +48,10 @@ class SettingsRepository(
     private val EXPORT_FORMAT = stringPreferencesKey("export_format")
     private val EXPORT_QUALITY = stringPreferencesKey("export_quality")
     private val THEME_MODE = stringPreferencesKey("theme_mode")
+    private val OCR_ENABLED = booleanPreferencesKey("ocr_enabled")
+
+    val isOcrEnabled: Flow<Boolean> =
+        dataStore.data.map { prefs -> prefs[OCR_ENABLED] ?: true }
 
     val themeMode: Flow<AppThemeMode> =
         dataStore.data.map { prefs ->
@@ -149,6 +154,12 @@ class SettingsRepository(
     suspend fun setThemeMode(mode: AppThemeMode) {
         dataStore.edit { prefs ->
             prefs[THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun setOcrEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[OCR_ENABLED] = enabled
         }
     }
 }

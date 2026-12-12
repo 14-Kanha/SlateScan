@@ -274,4 +274,6 @@
     <string name="root_folder">All documents</string>
     <string name="rescan_page">Rescan page</string>
     <string name="rescanning_page">Rescanning page %1$d</string>
+    <string name="ocr_toggle">OCR</string>
+    <string name="ocr_enable_title">Enable OCR text recognition</string>
 </resources>

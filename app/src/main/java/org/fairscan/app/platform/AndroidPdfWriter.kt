@@ -21,6 +21,7 @@ import com.tom_roush.pdfbox.cos.COSArray
 import com.tom_roush.pdfbox.cos.COSDictionary
 import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.filter.FilterFactory
+import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
@@ -57,9 +58,9 @@ class AndroidPdfWriter(val ocrService: OcrService, val assets: AssetManager) : P
         disableOcr: Boolean,
         onPageCompleted: (Int) -> Unit,
     ) {
-        val doc = PDDocument()
+        val doc = PDDocument(MemoryUsageSetting.setupTempFileOnly())
         doc.documentInformation.creationDate = Calendar.getInstance()
-        doc.documentInformation.creator = "FairScan ${BuildConfig.VERSION_NAME}"
+        doc.documentInformation.creator = "SlateScan ${BuildConfig.VERSION_NAME}"
         doc.use { document ->
             val ocrDocument = OcrDocument(document, assets)
             for ((index, page) in pages.withIndex()) {
@@ -97,10 +98,11 @@ class AndroidPdfWriter(val ocrService: OcrService, val assets: AssetManager) : P
                 contentStream.drawImage(image, 0f, 0f, widthPoints, heightPoints)
 
                 if (!disableOcr) {
+                    var bitmap: Bitmap? = null
                     try {
                         // Black and white pages carry four times the pixels for the PDF. Text
                         // recognition gets the same size as with the other modes.
-                        val bitmap = if (blackAndWhite) halfSize(jpegOrPng.toBitmap())
+                        bitmap = if (blackAndWhite) halfSize(jpegOrPng.toBitmap())
                         else jpegOrPng.toBitmap()
                         val ocrTextBoxes = ocrService.runOcr(bitmap)
                         val pdfPageDimensions = PageDimensions(
@@ -112,6 +114,8 @@ class AndroidPdfWriter(val ocrService: OcrService, val assets: AssetManager) : P
                         ocrDocument.addPage(page, ocrTextBoxes, pdfPageDimensions)
                     } catch (e: Exception) {
                         Log.e("AndroidPdfWriter", "Failed to run OCR on page $index", e)
+                    } finally {
+                        bitmap?.recycle()
                     }
                 }
                 contentStream.close()

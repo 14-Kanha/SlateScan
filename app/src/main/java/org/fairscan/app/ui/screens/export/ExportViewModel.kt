@@ -144,7 +144,8 @@ class ExportViewModel(container: AppContainer, val imageRepository: ImageReposit
         viewModelScope.launch {
             val exportQuality = settingsRepository.exportQuality.first()
             val exportFormat = settingsRepository.exportFormat.first()
-            val ocrLanguageString = ocrService.languageString()
+            val ocrEnabled = settingsRepository.isOcrEnabled.first()
+            val ocrLanguageString = if (ocrEnabled) ocrService.languageString() else ""
 
             val currentPageKeys = currentPageKeys()
             val key = ExportPreparationKey(
@@ -184,7 +185,7 @@ class ExportViewModel(container: AppContainer, val imageRepository: ImageReposit
                     val result = if (exportFormat == ExportFormat.JPEG) {
                         generateJpegs(exportQuality, onPageCompleted)
                     } else {
-                        generatePdf(exportQuality, false, onPageCompleted)
+                        generatePdf(exportQuality, !ocrEnabled, onPageCompleted)
                     }
                     _uiState.update { it.copy(result = result) }
                     val t2 = System.currentTimeMillis()

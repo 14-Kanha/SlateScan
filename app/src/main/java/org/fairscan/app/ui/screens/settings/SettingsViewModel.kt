@@ -34,6 +34,7 @@ data class SettingsUiState(
     val themeMode: AppThemeMode = AppThemeMode.MINIMAL_MONO,
     val defaultColorMode: DefaultColorMode = DefaultColorMode.AUTO,
     val export: ExportSettingsUiState = ExportSettingsUiState(),
+    val isOcrEnabled: Boolean = true,
     val installedOcrLanguages: Set<String> = emptySet(),
     val enabledOcrLanguages: Set<String> = emptySet(),
     val currentDownload: OcrDownloadUiState? = null
@@ -79,16 +80,17 @@ class SettingsViewModel(container: AppContainer) : ViewModel() {
             ExportSettingsUiState(dirUri, dirName, format, quality, filenameStyle)
         }
     val uiState = combine(
-        combine(repo.themeMode, repo.defaultColorMode, ::Pair),
+        combine(repo.themeMode, repo.defaultColorMode, repo.isOcrEnabled, ::Triple),
         exportSettingsState,
         _installedLanguages,
         ocrLanguageRepo.enabledLanguages,
         _ocrDownload,
-    ) { (themeMode, colorMode), exportSettings, installed, enabled, download ->
+    ) { (themeMode, colorMode, ocrEnabled), exportSettings, installed, enabled, download ->
         SettingsUiState(
             themeMode = themeMode,
             defaultColorMode = colorMode,
             export = exportSettings,
+            isOcrEnabled = ocrEnabled,
             installedOcrLanguages = installed,
             enabledOcrLanguages = enabled,
             currentDownload = download,
@@ -113,6 +115,12 @@ class SettingsViewModel(container: AppContainer) : ViewModel() {
     fun setThemeMode(mode: AppThemeMode) {
         viewModelScope.launch {
             repo.setThemeMode(mode)
+        }
+    }
+
+    fun setOcrEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repo.setOcrEnabled(enabled)
         }
     }
 

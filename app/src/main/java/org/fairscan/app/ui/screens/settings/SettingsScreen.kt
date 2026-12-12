@@ -46,6 +46,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -78,6 +79,7 @@ import org.fairscan.app.ui.theme.LiquidGlassCard
 fun SettingsScreen(
     uiState: SettingsUiState,
     onThemeModeChanged: (AppThemeMode) -> Unit,
+    onOcrEnabledChanged: (Boolean) -> Unit = {},
     onDefaultColorModeChanged: (DefaultColorMode) -> Unit,
     onChooseDirectoryClick: () -> Unit,
     onResetExportDirClick: () -> Unit,
@@ -116,6 +118,7 @@ fun SettingsScreen(
         SettingsContent(
             uiState = uiState,
             onThemeModeChanged = onThemeModeChanged,
+            onOcrEnabledChanged = onOcrEnabledChanged,
             onDefaultColorModeChanged = onDefaultColorModeChanged,
             onChooseDirectoryClick = onChooseDirectoryClick,
             onResetExportDirClick = onResetExportDirClick,
@@ -132,6 +135,7 @@ fun SettingsScreen(
 private fun SettingsContent(
     uiState: SettingsUiState,
     onThemeModeChanged: (AppThemeMode) -> Unit,
+    onOcrEnabledChanged: (Boolean) -> Unit,
     onDefaultColorModeChanged: (DefaultColorMode) -> Unit,
     onChooseDirectoryClick: () -> Unit,
     onResetExportDirClick: () -> Unit,
@@ -239,6 +243,23 @@ private fun SettingsContent(
         }
 
         SettingsSection(title = stringResource(R.string.settings_section_ocr)) {
+            ListItem(
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                headlineContent = {
+                    Text(
+                        text = stringResource(R.string.ocr_enable_title),
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                },
+                trailingContent = {
+                    Switch(
+                        checked = uiState.isOcrEnabled,
+                        onCheckedChange = onOcrEnabledChanged
+                    )
+                },
+                modifier = Modifier.clickable { onOcrEnabledChanged(!uiState.isOcrEnabled) }
+            )
+            SettingsDivider()
             ListItem(
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 headlineContent = {

@@ -119,7 +119,6 @@ fun HomeScreen(
     onScanClick: () -> Unit,
     onImportPhotosClick: () -> Unit,
     onOpenPdfPickerClick: () -> Unit,
-    onOpenWordPickerClick: () -> Unit,
     onOpenDocument: (ScanHistoryItem) -> Unit,
     onSharePdf: (File) -> Unit,
 ) {
@@ -232,7 +231,6 @@ fun HomeScreen(
                 if (activeFolder == null) {
                     HomeQuickTabStrip(
                         onOpenPdfPickerClick = onOpenPdfPickerClick,
-                        onOpenWordPickerClick = onOpenWordPickerClick,
                         onImportPhotosClick = onImportPhotosClick,
                     )
                 }
@@ -530,7 +528,6 @@ fun HomeScreen(
 @Composable
 private fun HomeQuickTabStrip(
     onOpenPdfPickerClick: () -> Unit,
-    onOpenWordPickerClick: () -> Unit,
     onImportPhotosClick: () -> Unit,
 ) {
     Row(
@@ -551,12 +548,6 @@ private fun HomeQuickTabStrip(
             label = stringResource(R.string.tab_pdf_viewer),
             selected = false,
             onClick = onOpenPdfPickerClick
-        )
-        HomeQuickTab(
-            icon = Icons.Default.Description,
-            label = stringResource(R.string.tab_word_viewer),
-            selected = false,
-            onClick = onOpenWordPickerClick
         )
         HomeQuickTab(
             icon = Icons.Default.AddPhotoAlternate,
