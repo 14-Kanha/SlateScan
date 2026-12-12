@@ -101,8 +101,15 @@ class ScanHistoryRepository(context: Context) {
         val existing = readIndex().toMutableList()
         val existingForKey = existing.firstOrNull { it.sourceKey == sourceKey && sourceKey.isNotEmpty() }
         if (existingForKey != null) {
-            val dest = File(existingForKey.filePath)
-            sourceFile.copyTo(dest, overwrite = true)
+            val dest = if (existingForKey.filePath.isNotBlank()) {
+                File(existingForKey.filePath)
+            } else {
+                File(historyDir, "${existingForKey.id}.pdf")
+            }
+            dest.parentFile?.mkdirs()
+            if (sourceFile.exists()) {
+                sourceFile.copyTo(dest, overwrite = true)
+            }
             val thumbPath = existingForKey.thumbnailPath ?: if (thumbnailBytes != null) {
                 val tf = File(historyDir, "${existingForKey.id}_thumb.jpg")
                 tf.writeBytes(thumbnailBytes)
@@ -110,6 +117,7 @@ class ScanHistoryRepository(context: Context) {
             } else null
             val updated = existingForKey.copy(
                 title = title.ifBlank { existingForKey.title },
+                filePath = dest.absolutePath,
                 pageCount = pageCount,
                 sizeInBytes = dest.length(),
                 timestampMs = System.currentTimeMillis(),

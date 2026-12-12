@@ -185,14 +185,20 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     withContext(Dispatchers.IO) {
-                        scanHistoryRepo.archivePdf(
-                            sourceFile = pdfResult.file,
-                            title = exportUiState.filename.ifBlank { pdfResult.file.nameWithoutExtension },
-                            pageCount = pdfResult.pageCount,
-                            sourceKey = viewModel.activeSessionId.value ?: pdfResult.file.name,
-                            folderId = activeFolderId,
-                            thumbnailBytes = thumbBytes,
-                        )
+                        runCatching {
+                            if (pdfResult.file.exists()) {
+                                scanHistoryRepo.archivePdf(
+                                    sourceFile = pdfResult.file,
+                                    title = exportUiState.filename.ifBlank { pdfResult.file.nameWithoutExtension },
+                                    pageCount = pdfResult.pageCount,
+                                    sourceKey = viewModel.activeSessionId.value ?: pdfResult.file.name,
+                                    folderId = activeFolderId,
+                                    thumbnailBytes = thumbBytes,
+                                )
+                            }
+                        }.onFailure { e ->
+                            logger.e("ArchivePdf", "Failed to archive PDF", e)
+                        }
                     }
                 }
             }
