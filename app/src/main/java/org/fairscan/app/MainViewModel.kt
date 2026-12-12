@@ -39,6 +39,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import org.fairscan.app.data.ImageRepository
 import org.fairscan.app.data.Logger
+import org.fairscan.app.data.ScanHistoryItem
+import org.fairscan.app.data.ScanHistoryRepository
 import org.fairscan.app.domain.CapturedPage
 import org.fairscan.app.domain.EncodedImage
 import org.fairscan.app.domain.PageViewKey
@@ -55,6 +57,9 @@ import org.fairscan.app.ui.state.PageThumbnail
 import org.fairscan.imageprocessing.ColorMode
 import org.fairscan.imageprocessing.ImageSize
 import org.fairscan.imageprocessing.Quad
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import kotlin.math.min
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -74,11 +79,54 @@ class MainViewModel(val imageRepository: ImageRepository, logger: Logger): ViewM
         val backPageIds: List<String> = emptyList(),
     )
 
-    private val _duplexState = MutableStateFlow(DuplexState())
+    private val duplexFile = File(imageRepository.scanRootDir, "duplex.json")
+    private val activeSessionFile = File(imageRepository.scanRootDir, "active_session_id.txt")
+    private val _activeSessionId = MutableStateFlow<String?>(
+        if (activeSessionFile.exists()) activeSessionFile.readText().trim().ifEmpty { null } else null
+    )
+    val activeSessionId: StateFlow<String?> = _activeSessionId
+
+    private val _duplexState = MutableStateFlow(loadDuplexState())
     val duplexState: StateFlow<DuplexState> = _duplexState
     private val _rescanPageIndex = MutableStateFlow<Int?>(null)
     val rescanPageIndex: StateFlow<Int?> = _rescanPageIndex
     private var pendingCaptureJob: Job? = null
+
+    private fun updateDuplexState(transform: (DuplexState) -> DuplexState) {
+        _duplexState.update { current ->
+            transform(current).also { saveDuplexState(it) }
+        }
+    }
+
+    private fun saveDuplexState(state: DuplexState) {
+        runCatching {
+            if (state.phase == DuplexPhase.OFF) {
+                duplexFile.delete()
+            } else {
+                val obj = JSONObject().apply {
+                    put("phase", state.phase.name)
+                    put("frontPageIds", JSONArray(state.frontPageIds))
+                    put("backPageIds", JSONArray(state.backPageIds))
+                }
+                duplexFile.writeText(obj.toString())
+            }
+        }
+    }
+
+    private fun loadDuplexState(): DuplexState {
+        if (!duplexFile.exists()) return DuplexState()
+        return runCatching {
+            val obj = JSONObject(duplexFile.readText())
+            val phase = DuplexPhase.valueOf(obj.optString("phase", DuplexPhase.OFF.name))
+            val fronts = obj.optJSONArray("frontPageIds")?.let { arr ->
+                List(arr.length()) { arr.getString(it) }
+            } ?: emptyList()
+            val backs = obj.optJSONArray("backPageIds")?.let { arr ->
+                List(arr.length()) { arr.getString(it) }
+            } ?: emptyList()
+            DuplexState(phase = phase, frontPageIds = fronts, backPageIds = backs)
+        }.getOrDefault(DuplexState())
+    }
 
 
     init {
@@ -306,10 +354,10 @@ class MainViewModel(val imageRepository: ImageRepository, logger: Logger): ViewM
                 } else {
                     if (addedId != null) {
                         when (phaseAtCapture) {
-                            DuplexPhase.FRONT -> _duplexState.update {
+                            DuplexPhase.FRONT -> updateDuplexState {
                                 it.copy(frontPageIds = it.frontPageIds + addedId)
                             }
-                            DuplexPhase.BACK -> _duplexState.update {
+                            DuplexPhase.BACK -> updateDuplexState {
                                 it.copy(backPageIds = it.backPageIds + addedId)
                             }
                             DuplexPhase.OFF -> Unit
@@ -341,13 +389,69 @@ class MainViewModel(val imageRepository: ImageRepository, logger: Logger): ViewM
     }
 
     fun startNewDocument() {
-        _duplexState.value = DuplexState()
+        updateDuplexState { DuplexState() }
         _rescanPageIndex.value = null
+        _activeSessionId.value = null
+        activeSessionFile.delete()
         _pages.value = persistentListOf()
         thumbnailCache.clear()
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 imageRepository.clear()
+            }
+        }
+    }
+
+    fun syncActiveSessionToHistory(
+        repository: ScanHistoryRepository,
+        folderId: String?,
+        titleOverride: String? = null,
+    ) {
+        val currentPages = _pages.value
+        if (currentPages.isEmpty()) return
+        viewModelScope.launch {
+            val savedId = withContext(Dispatchers.IO) {
+                val firstThumb = currentPages.firstOrNull()?.let { firstPage ->
+                    val jpeg = imageRepository.getThumbnail(firstPage.key())
+                    jpeg?.bytes
+                }
+                val item = repository.saveSession(
+                    sessionId = _activeSessionId.value,
+                    title = titleOverride ?: "",
+                    activeScanRootDir = imageRepository.scanRootDir,
+                    pageCount = currentPages.size,
+                    folderId = folderId,
+                    thumbnailBytes = firstThumb,
+                )
+                activeSessionFile.writeText(item.id)
+                item.id
+            }
+            _activeSessionId.value = savedId
+        }
+    }
+
+    fun openSavedDocument(
+        item: ScanHistoryItem,
+        repository: ScanHistoryRepository,
+        onFallbackReadOnlyPdf: () -> Unit,
+    ) {
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                if (repository.loadSessionInto(item, imageRepository.scanRootDir)) {
+                    imageRepository.reloadFromDisk()
+                } else {
+                    null
+                }
+            }
+            if (loaded != null) {
+                thumbnailCache.clear()
+                _activeSessionId.value = item.id
+                _duplexState.value = loadDuplexState()
+                _pages.value = loaded
+                _currentPageIndex.value = 0
+                navigateTo(Screen.Main.Document(0))
+            } else {
+                onFallbackReadOnlyPdf()
             }
         }
     }
@@ -367,7 +471,7 @@ class MainViewModel(val imageRepository: ImageRepository, logger: Logger): ViewM
                 imageRepository.delete(lastId)
                 imageRepository.pages()
             }
-            _duplexState.update { state ->
+            updateDuplexState { state ->
                 state.copy(
                     frontPageIds = state.frontPageIds.filterNot { it == lastId },
                     backPageIds = state.backPageIds.filterNot { it == lastId },
@@ -383,9 +487,9 @@ class MainViewModel(val imageRepository: ImageRepository, logger: Logger): ViewM
     fun toggleDuplexMode() {
         val current = _duplexState.value
         if (current.phase == DuplexPhase.OFF) {
-            _duplexState.value = DuplexState(phase = DuplexPhase.FRONT)
+            updateDuplexState { DuplexState(phase = DuplexPhase.FRONT) }
         } else {
-            _duplexState.value = DuplexState()
+            updateDuplexState { DuplexState() }
         }
     }
 
@@ -395,7 +499,7 @@ class MainViewModel(val imageRepository: ImageRepository, logger: Logger): ViewM
             pendingCaptureJob?.join()
             val current = _duplexState.value
             if (current.phase == DuplexPhase.FRONT && current.frontPageIds.isNotEmpty()) {
-                _duplexState.value = current.copy(phase = DuplexPhase.BACK)
+                updateDuplexState { it.copy(phase = DuplexPhase.BACK) }
             }
         }
     }
@@ -421,7 +525,7 @@ class MainViewModel(val imageRepository: ImageRepository, logger: Logger): ViewM
                 }
                 _pages.value = pages
             }
-            _duplexState.value = DuplexState()
+            updateDuplexState { DuplexState() }
             onComplete()
         }
     }

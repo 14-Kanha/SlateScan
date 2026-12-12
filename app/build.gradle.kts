@@ -136,7 +136,7 @@ androidComponents {
             val abi = output.filters
                 .find { it.filterType == FilterConfiguration.FilterType.ABI }
                 ?.identifier
-            output.outputFileName = "FairScan-${output.versionName.get()}-${abi}.apk"
+            output.outputFileName = "SlateScan-${output.versionName.get()}-${abi}.apk"
         }
     }
 }

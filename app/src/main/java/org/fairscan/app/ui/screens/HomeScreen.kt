@@ -120,7 +120,7 @@ fun HomeScreen(
     onImportPhotosClick: () -> Unit,
     onOpenPdfPickerClick: () -> Unit,
     onOpenWordPickerClick: () -> Unit,
-    onOpenPdf: (File, String) -> Unit,
+    onOpenDocument: (ScanHistoryItem) -> Unit,
     onSharePdf: (File) -> Unit,
 ) {
     val context = LocalContext.current
@@ -354,13 +354,19 @@ fun HomeScreen(
                         val file = File(doc.filePath)
                         DocumentRowCard(
                             doc = doc,
-                            onOpen = { onOpenPdf(file, doc.title) },
+                            onOpen = { onOpenDocument(doc) },
                             onToggleFavourite = {
                                 repository.toggleFavourite(doc.id)
                                 refreshTrigger++
                             },
                             onMoveToFolder = { docToMove = doc },
-                            onShare = { onSharePdf(file) },
+                            onShare = {
+                                if (doc.filePath.isNotEmpty() && file.exists()) {
+                                    onSharePdf(file)
+                                } else {
+                                    onOpenDocument(doc)
+                                }
+                            },
                             onRename = { docToRename = doc },
                             onDelete = {
                                 repository.delete(doc.id)

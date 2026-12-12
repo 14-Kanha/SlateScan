@@ -28,7 +28,7 @@ data class ScanFolder(
 data class ScanHistoryItem(
     val id: String,
     val title: String,
-    val filePath: String,
+    val filePath: String = "",
     val pageCount: Int,
     val sizeInBytes: Long,
     val timestampMs: Long,
@@ -36,17 +36,22 @@ data class ScanHistoryItem(
     val folderId: String? = null,
     val isFavourite: Boolean = false,
     val thumbnailPath: String? = null,
+    val sessionDirPath: String? = null,
 )
 
 class ScanHistoryRepository(context: Context) {
 
     private val historyDir = File(context.filesDir, "scan_history").apply { mkdirs() }
+    private val sessionsDir = File(historyDir, "sessions").apply { mkdirs() }
     private val indexFile = File(historyDir, "index.json")
     private val foldersFile = File(historyDir, "folders.json")
     private val lock = Any()
 
     fun list(): List<ScanHistoryItem> = synchronized(lock) {
-        readIndex().filter { File(it.filePath).exists() }
+        readIndex().filter { item ->
+            (item.sessionDirPath != null && File(item.sessionDirPath).exists()) ||
+                (item.filePath.isNotEmpty() && File(item.filePath).exists())
+        }
     }
 
     fun listFolders(): List<ScanFolder> = synchronized(lock) {
@@ -165,12 +170,106 @@ class ScanHistoryRepository(context: Context) {
         writeIndex(updated)
     }
 
+    fun saveSession(
+        sessionId: String?,
+        title: String,
+        activeScanRootDir: File,
+        pageCount: Int,
+        folderId: String?,
+        thumbnailBytes: ByteArray?,
+    ): ScanHistoryItem = synchronized(lock) {
+        historyDir.mkdirs()
+        sessionsDir.mkdirs()
+        val existing = readIndex().toMutableList()
+        val now = System.currentTimeMillis()
+        val id = sessionId ?: "scan_$now"
+        val sessionDir = File(sessionsDir, id).apply { mkdirs() }
+
+        copyDirContents(File(activeScanRootDir, SOURCE_DIR_NAME), File(sessionDir, SOURCE_DIR_NAME))
+        copyDirContents(File(activeScanRootDir, PROCESSED_DIR_NAME), File(sessionDir, PROCESSED_DIR_NAME))
+        val duplexSrc = File(activeScanRootDir, "duplex.json")
+        val duplexDst = File(sessionDir, "duplex.json")
+        if (duplexSrc.exists()) {
+            duplexSrc.copyTo(duplexDst, overwrite = true)
+        } else {
+            duplexDst.delete()
+        }
+
+        val thumbPath = if (thumbnailBytes != null) {
+            val tf = File(historyDir, "${id}_thumb.jpg")
+            tf.writeBytes(thumbnailBytes)
+            tf.absolutePath
+        } else {
+            existing.firstOrNull { it.id == id }?.thumbnailPath
+        }
+
+        val totalBytes = (File(sessionDir, PROCESSED_DIR_NAME).listFiles()?.sumOf { it.length() } ?: 0L)
+        val prev = existing.firstOrNull { it.id == id }
+        val item = ScanHistoryItem(
+            id = id,
+            title = title.ifBlank { prev?.title ?: "Scan ${android.text.format.DateFormat.format("MMM d, HH:mm", now)}" },
+            filePath = prev?.filePath ?: "",
+            pageCount = pageCount,
+            sizeInBytes = if (prev?.filePath?.isNotEmpty() == true && File(prev.filePath).exists()) {
+                File(prev.filePath).length()
+            } else totalBytes,
+            timestampMs = now,
+            sourceKey = prev?.sourceKey ?: id,
+            folderId = prev?.folderId ?: folderId,
+            isFavourite = prev?.isFavourite ?: false,
+            thumbnailPath = thumbPath,
+            sessionDirPath = sessionDir.absolutePath,
+        )
+        if (prev != null) {
+            val idx = existing.indexOf(prev)
+            existing[idx] = item
+        } else {
+            existing.add(0, item)
+        }
+        writeIndex(existing)
+        item
+    }
+
+    fun loadSessionInto(item: ScanHistoryItem, activeScanRootDir: File): Boolean = synchronized(lock) {
+        val sessionPath = item.sessionDirPath ?: return@synchronized false
+        val sessionDir = File(sessionPath)
+        if (!sessionDir.exists()) return@synchronized false
+
+        copyDirContents(File(sessionDir, SOURCE_DIR_NAME), File(activeScanRootDir, SOURCE_DIR_NAME))
+        copyDirContents(File(sessionDir, PROCESSED_DIR_NAME), File(activeScanRootDir, PROCESSED_DIR_NAME))
+
+        val duplexSrc = File(sessionDir, "duplex.json")
+        val duplexDst = File(activeScanRootDir, "duplex.json")
+        if (duplexSrc.exists()) {
+            duplexSrc.copyTo(duplexDst, overwrite = true)
+        } else {
+            duplexDst.delete()
+        }
+        File(activeScanRootDir, "active_session_id.txt").writeText(item.id)
+        true
+    }
+
+    private fun copyDirContents(src: File, dst: File) {
+        if (dst.exists()) {
+            dst.listFiles()?.forEach { it.deleteRecursively() }
+        } else {
+            dst.mkdirs()
+        }
+        if (!src.exists()) return
+        src.listFiles()?.forEach { file ->
+            if (file.isFile) {
+                file.copyTo(File(dst, file.name), overwrite = true)
+            }
+        }
+    }
+
     fun delete(id: String) = synchronized(lock) {
         val current = readIndex().toMutableList()
         val target = current.firstOrNull { it.id == id }
         if (target != null) {
-            File(target.filePath).delete()
+            if (target.filePath.isNotEmpty()) File(target.filePath).delete()
             target.thumbnailPath?.let { File(it).delete() }
+            target.sessionDirPath?.let { File(it).deleteRecursively() }
             current.remove(target)
             writeIndex(current)
         }
@@ -195,6 +294,7 @@ class ScanHistoryRepository(context: Context) {
                             folderId = obj.optString("folderId", "").ifEmpty { null },
                             isFavourite = obj.optBoolean("isFavourite", false),
                             thumbnailPath = obj.optString("thumbnailPath", "").ifEmpty { null },
+                            sessionDirPath = obj.optString("sessionDirPath", "").ifEmpty { null },
                         )
                     )
                 }
@@ -219,6 +319,7 @@ class ScanHistoryRepository(context: Context) {
                     put("folderId", item.folderId ?: "")
                     put("isFavourite", item.isFavourite)
                     put("thumbnailPath", item.thumbnailPath ?: "")
+                    put("sessionDirPath", item.sessionDirPath ?: "")
                 }
             )
         }

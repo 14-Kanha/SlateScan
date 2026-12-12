@@ -55,7 +55,7 @@ const val THUMBNAIL_DIR_NAME = "thumbnails"
  * - page-level operations (add, rotate, move, delete)
  */
 class ImageRepository(
-    scanRootDir: File,
+    val scanRootDir: File,
     val transformations: ImageTransformations,
     private val scope: CoroutineScope,
     private val logger: Logger,
@@ -356,6 +356,18 @@ class ImageRepository(
         processedDir.listFiles()?.forEach { it.delete() }
         synchronized(imageCache) { imageCache.clear() }
         synchronized(thumbnailCache) { thumbnailCache.clear() }
+    }
+
+    suspend fun reloadFromDisk(): List<ScanPage> = mutex.withLock {
+        sourceDir.mkdirs()
+        processedDir.mkdirs()
+        synchronized(imageCache) { imageCache.clear() }
+        synchronized(thumbnailCache) { thumbnailCache.clear() }
+        processingJobs.clear()
+        val loaded = loadDocument()
+        pages = PageStore(loaded.pages.toMutableList())
+        lastExportFingerprint = loaded.lastExportFingerprint
+        scanPages()
     }
 
     suspend fun markExported(keys: List<PageViewKey>) = mutex.withLock {

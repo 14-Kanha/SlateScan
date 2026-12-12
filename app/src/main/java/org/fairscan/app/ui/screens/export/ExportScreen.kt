@@ -67,6 +67,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -195,6 +196,20 @@ fun ExportScreen(
                         )
                     },
                     actions = {
+                        TextButton(
+                            onClick = onCloseScan,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Done,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.scan_new),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
                         AppOverflowMenu(
                             navigation,
                             modifier = Modifier.padding(end = 8.dp)
@@ -462,13 +477,6 @@ private fun MainActions(
                 )
             }
         }
-        ExportButton(
-            icon = Icons.Default.Done,
-            text = stringResource(R.string.scan_new),
-            onClick = onCloseScan,
-            modifier = Modifier.fillMaxWidth(),
-            isPrimary = uiState.hasSavedOrShared,
-        )
     }
 }
 

@@ -309,13 +309,7 @@ fun CameraScreen(
             CommonPageListState(
                 document = document,
                 onPageClick = { index ->
-                    if (duplexState.phase == MainViewModel.DuplexPhase.BACK) {
-                        viewModel.finishDuplexAndArrange {
-                            viewModel.navigateTo(Screen.Main.Document(index))
-                        }
-                    } else {
-                        viewModel.navigateTo(Screen.Main.Document(index))
-                    }
+                    viewModel.navigateTo(Screen.Main.Document(index))
                 },
                 onPageReorder = { id, index -> viewModel.movePage(id, index) },
                 listState = listState,

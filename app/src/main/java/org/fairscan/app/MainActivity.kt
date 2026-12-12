@@ -169,6 +169,11 @@ class MainActivity : ComponentActivity() {
                     } else null
                 }
             }
+            LaunchedEffect(document) {
+                if (document.pageCount() > 0) {
+                    viewModel.syncActiveSessionToHistory(scanHistoryRepo, activeFolderId)
+                }
+            }
             LaunchedEffect(exportUiState.result, exportUiState.filename) {
                 val pdfResult = exportUiState.result as? ExportResult.Pdf
                 if (pdfResult != null && pdfResult.file.exists() && !exportUiState.isGenerating) {
@@ -183,7 +188,7 @@ class MainActivity : ComponentActivity() {
                             sourceFile = pdfResult.file,
                             title = exportUiState.filename.ifBlank { pdfResult.file.nameWithoutExtension },
                             pageCount = pdfResult.pageCount,
-                            sourceKey = pdfResult.file.name,
+                            sourceKey = viewModel.activeSessionId.value ?: pdfResult.file.name,
                             folderId = activeFolderId,
                             thumbnailBytes = thumbBytes,
                         )
@@ -275,22 +280,30 @@ class MainActivity : ComponentActivity() {
                             navigation = navigation,
                             activeFolderId = activeFolderId,
                             onSelectFolder = { activeFolderId = it },
-                            onScanClick = { viewModel.navigateTo(Screen.Main.Camera) },
-                            onImportPhotosClick = { homeImportLauncher.launch("image/*") },
+                            onScanClick = {
+                                viewModel.startNewDocument()
+                                viewModel.navigateTo(Screen.Main.Camera)
+                            },
+                            onImportPhotosClick = {
+                                viewModel.startNewDocument()
+                                homeImportLauncher.launch("image/*")
+                            },
                             onOpenPdfPickerClick = { homeOpenDocLauncher.launch(arrayOf("application/pdf")) },
                             onOpenWordPickerClick = {
                                 homeOpenDocLauncher.launch(
                                     arrayOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
                                 )
                             },
-                            onOpenPdf = { file, title ->
-                                viewModel.navigateTo(
-                                    Screen.Overlay.PdfPreview(
-                                        filePath = file.absolutePath,
-                                        title = title,
-                                        isReadOnly = true,
+                            onOpenDocument = { doc ->
+                                viewModel.openSavedDocument(doc, scanHistoryRepo) {
+                                    viewModel.navigateTo(
+                                        Screen.Overlay.PdfPreview(
+                                            filePath = doc.filePath,
+                                            title = doc.title,
+                                            isReadOnly = true,
+                                        )
                                     )
-                                )
+                                }
                             },
                             onSharePdf = { file ->
                                 val uri = androidx.core.content.FileProvider.getUriForFile(
@@ -649,7 +662,7 @@ class MainActivity : ComponentActivity() {
                 when (event) {
                     is AboutEvent.CopyLogs -> {
                         clipboard.setClipEntry(
-                            ClipData.newPlainText("FairScan logs", event.logs).toClipEntry()
+                            ClipData.newPlainText("SlateScan logs", event.logs).toClipEntry()
                         )
                         showToast(msgCopiedLogs)
                     }
